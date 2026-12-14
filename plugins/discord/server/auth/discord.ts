@@ -15,7 +15,7 @@ import { slugifyDomain } from "@shared/utils/domains";
 import { parseEmail } from "@shared/utils/email";
 import slugify from "@server/utils/slugify";
 import accountProvisioner from "@server/commands/accountProvisioner";
-import { InvalidRequestError, TeamDomainRequiredError } from "@server/errors";
+import { TeamDomainRequiredError } from "@server/errors";
 import passportMiddleware from "@server/middlewares/passport";
 import type { User } from "@server/models";
 import type { AuthenticationResult } from "@server/types";
@@ -35,7 +35,7 @@ import { createContext } from "@server/context";
 
 const router = new Router();
 
-const scope = ["identify", "email"];
+const scope = ["identify"];
 
 if (env.DISCORD_SERVER_ID) {
   scope.push("guilds", "guilds.members.read");
@@ -83,11 +83,11 @@ if (env.DISCORD_CLIENT_ID && env.DISCORD_CLIENT_SECRET) {
               accessToken
             );
 
-            const email = profile.email;
-            if (!email) {
-              /** We have the email scope, so this should never happen */
-              throw InvalidRequestError("Discord profile email is missing");
-            }
+            /**
+             * Email is not requested from Discord. Users are identified by their
+             * Discord ID, so a synthetic, undeliverable address (RFC 6761) is used.
+             */
+            const email = `${profile.id}@discord.invalid`;
             const { domain } = parseEmail(email);
 
             if (!domain) {
@@ -206,7 +206,9 @@ if (env.DISCORD_CLIENT_ID && env.DISCORD_CLIENT_SECRET) {
               },
               user: {
                 email,
-                emailVerified: profile.verified,
+                // The address is derived from the Discord ID that was just
+                // authenticated, so it is verified by construction.
+                emailVerified: true,
                 name: userName,
                 language,
                 avatarUrl: userAvatarUrl,
